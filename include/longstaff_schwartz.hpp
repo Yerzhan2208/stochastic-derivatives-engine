@@ -1,10 +1,17 @@
 #pragma once
+
 #include <vector>
+#include <cstdint>
 
-// Function to solve a 3x3 linear system (A * x = b) using Gaussian elimination or Cramer's rule
-std::vector<double> solve_3x3(const std::vector<std::vector<double>> &A, const std::vector<double> &b);
+struct PricingResult
+{
+    double price;
+    double delta;
+    double gamma;
+    double vega;
+    double rho;
+};
 
-// Main Longstaff-Schwartz American Put option pricer
 double lsm_american_put(
     double S0,
     double K,
@@ -12,4 +19,15 @@ double lsm_american_put(
     double sigma,
     double T,
     int num_steps,
-    int num_simulations);
+    int num_simulations,
+    uint64_t seed = 42);
+
+PricingResult lsm_american_put_greeks(
+    double S0,
+    double K,
+    double r,
+    double sigma,
+    double T,
+    int num_steps,
+    int num_simulations,
+    uint64_t seed = 42);

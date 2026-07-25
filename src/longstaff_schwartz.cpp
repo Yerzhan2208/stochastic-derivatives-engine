@@ -4,6 +4,7 @@
 #include <vector>
 #include <algorithm>
 
+// matrix solver for 3x3
 std::vector<double> solve_3x3(const std::vector<std::vector<double>> &A, const std::vector<double> &b)
 {
     auto det3x3 = [](const std::vector<std::vector<double>> &M)
@@ -15,7 +16,6 @@ std::vector<double> solve_3x3(const std::vector<std::vector<double>> &A, const s
     if (std::abs(detA) < 1e-12)
         return {0.0, 0.0, 0.0};
 
-    // Replace column helper
     auto replace_col = [&](int col)
     {
         auto M = A;
@@ -37,12 +37,14 @@ double lsm_american_put(
     double sigma,
     double T,
     int num_steps,
-    int num_simulations)
+    int num_simulations,
+    uint64_t seed)
 {
     double dt = T / static_cast<double>(num_steps);
     double discount = std::exp(-r * dt);
 
-    std::vector<std::vector<double>> paths = generate_gbm_paths(S0, r, sigma, T, num_steps, num_simulations);
+    // generate paths using passed seed for Common Random Numbers
+    std::vector<std::vector<double>> paths = generate_gbm_paths(S0, r, sigma, T, num_steps, num_simulations, seed);
 
     std::vector<double> cash_flows(num_simulations);
     for (int i = 0; i < num_simulations; ++i)
@@ -63,6 +65,14 @@ double lsm_american_put(
         }
 
         int m = static_cast<int>(itm_indices.size());
+        if (m < 3)
+        {
+            for (int i = 0; i < num_simulations; ++i)
+            {
+                cash_flows[i] *= discount;
+            }
+            continue;
+        }
 
         std::vector<std::vector<double>> XtX(3, std::vector<double>(3, 0.0));
         std::vector<double> XtY(3, 0.0);
@@ -117,4 +127,40 @@ double lsm_american_put(
     }
 
     return (sum / num_simulations) * discount;
+}
+
+PricingResult lsm_american_put_greeks(
+    double S0,
+    double K,
+    double r,
+    double sigma,
+    double T,
+    int num_steps,
+    int num_simulations,
+    uint64_t seed)
+{
+    // base valuation
+    double V0 = lsm_american_put(S0, K, r, sigma, T, num_steps, num_simulations, seed);
+
+    // bump sizes
+    double h_S = 0.01 * S0;
+    double h_sigma = 0.01;
+    double h_r = 0.0001;
+
+    // delta & gamma
+    double V_up_S = lsm_american_put(S0 + h_S, K, r, sigma, T, num_steps, num_simulations, seed);
+    double V_down_S = lsm_american_put(S0 - h_S, K, r, sigma, T, num_steps, num_simulations, seed);
+
+    double delta = (V_up_S - V_down_S) / (2.0 * h_S);
+    double gamma = (V_up_S - 2.0 * V0 + V_down_S) / (h_S * h_S);
+
+    // vega
+    double V_up_sig = lsm_american_put(S0, K, r, sigma + h_sigma, T, num_steps, num_simulations, seed);
+    double vega = (V_up_sig - V0) / h_sigma;
+
+    // rho
+    double V_up_r = lsm_american_put(S0, K, r + h_r, sigma, T, num_steps, num_simulations, seed);
+    double rho = (V_up_r - V0) / h_r;
+
+    return {V0, delta, gamma, vega, rho};
 }
